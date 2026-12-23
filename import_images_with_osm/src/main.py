@@ -1,9 +1,7 @@
 from __future__ import annotations
 
 import sys
-import tarfile
 import tempfile
-import zipfile
 from pathlib import Path
 
 import supervisely as sly
@@ -13,6 +11,7 @@ if str(ROOT_DIR) not in sys.path:
     sys.path.insert(0, str(ROOT_DIR))
 
 from import_images_with_osm.src.importer import import_from_local_dir
+from import_images_with_osm.src.safe_archive import extract_archive
 from import_osm.src.slyosm.settings import load_environment
 
 APP_DIR = Path(__file__).resolve().parents[1]
@@ -30,12 +29,7 @@ def _download_source(api: sly.Api, team_id: int, remote_path: str, local_dir: Pa
         local_archive = local_dir / ("archive" + suffix)
         sly.logger.info("Downloading archive '%s' from Team Files.", remote_path)
         api.file.download(team_id, remote_path, str(local_archive))
-        if suffix == ".zip":
-            with zipfile.ZipFile(local_archive) as zf:
-                zf.extractall(str(local_dir))
-        else:
-            with tarfile.open(local_archive) as tar:
-                tar.extractall(str(local_dir))
+        extract_archive(local_archive, local_dir)
         local_archive.unlink(missing_ok=True)
         subdirs = [p for p in local_dir.iterdir() if p.is_dir()]
         if len(subdirs) == 1 and not (local_dir / "meta.json").exists():
