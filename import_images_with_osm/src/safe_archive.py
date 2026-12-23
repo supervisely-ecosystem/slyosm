@@ -60,7 +60,7 @@ def _destination(target_dir):
     return os.path.realpath(target_dir)
 
 
-def _extract_tar(archive, target_dir):
+def _extract_tar(archive, target_dir, *, allow_links=True):
     root = _destination(target_dir)
     data_filter = getattr(tarfile, "data_filter", None)
 
@@ -81,6 +81,8 @@ def _extract_tar(archive, target_dir):
         if not (member.isreg() or member.isdir() or member.issym() or member.islnk()):
             raise shutil.ReadError(f"Unsupported archive member: {member.name!r}")
         if member.issym() or member.islnk():
+            if not allow_links:
+                raise shutil.ReadError(f"Links are not supported in this archive: {member.name!r}")
             name = _relative_path(member.linkname, link=True)
             parent = os.path.dirname(path) if member.issym() else root
             _inside(root, os.path.join(parent, name))
@@ -105,7 +107,7 @@ def _extract_tar(archive, target_dir):
         return member
 
     if data_filter is not None:
-        archive.extractall(root, filter=checked)
+        tarfile.TarFile.extractall(archive, root, filter=checked)
     else:
         def safe_members():
             for member in archive:
@@ -113,7 +115,7 @@ def _extract_tar(archive, target_dir):
                 if member is not None:
                     yield member
 
-        archive.extractall(root, members=safe_members())
+        tarfile.TarFile.extractall(archive, root, members=safe_members())
 
 
 def extract_tar(archive_path, target_dir, *, fileobj=None, mode="r:*"):
@@ -146,3 +148,17 @@ def extract_archive(archive_path, target_dir, *, format=None):
         extract_tar(archive_path, target_dir)
     else:
         raise shutil.ReadError(f"Unsupported archive format: {archive_path!r}")
+
+def guard_team_files_archives():
+    """Apply the same data policy to folder downloads in the pinned SDK."""
+    from types import SimpleNamespace
+
+    from supervisely.api import file_api
+
+    class TeamFilesTarFile(tarfile.TarFile):
+        def extractall(self, path="."):
+            with self:
+                # The server's folder tar contains files and directories only.
+                _extract_tar(self, path, allow_links=False)
+
+    file_api.tarfile = SimpleNamespace(open=TeamFilesTarFile.open)

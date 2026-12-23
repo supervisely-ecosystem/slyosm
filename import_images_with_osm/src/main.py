@@ -11,8 +11,11 @@ if str(ROOT_DIR) not in sys.path:
     sys.path.insert(0, str(ROOT_DIR))
 
 from import_images_with_osm.src.importer import import_from_local_dir
-from import_images_with_osm.src.safe_archive import extract_archive
+from import_images_with_osm.src.safe_archive import extract_archive, guard_team_files_archives
 from import_osm.src.slyosm.settings import load_environment
+
+guard_team_files_archives()
+
 
 APP_DIR = Path(__file__).resolve().parents[1]
 load_environment(APP_DIR / "local.env")
